@@ -1,0 +1,31 @@
+configurations:
+  extra_clearml_conf: ''
+  extra_trains_conf: ''
+  extra_vm_bash_script: ''
+  queues:
+    test:
+    - - test-clearml
+      - 3
+  resource_configurations:
+    test-clearml:
+      ami_id: ami-06ee4e2261a4dc5c3
+      availability_zone: ap-northeast-1a
+      ebs_device_name: /dev/sda1
+      ebs_volume_size: 10
+      ebs_volume_type: gp3
+      instance_type: t2.small
+      is_spot: true
+      key_name: null
+      security_group_ids: null
+hyper_params:
+  cloud_credentials_key: api_key
+  cloud_credentials_region: region_name
+  cloud_credentials_secret: api_secret
+  cloud_provider: ''
+  default_docker_image: nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04
+  git_pass: git_token
+  git_user: git_user
+  max_idle_time_min: 3
+  max_spin_up_time_min: 30
+  polling_interval_time_min: 1
+  workers_prefix: dynamic_worker
