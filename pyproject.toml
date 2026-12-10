@@ -3,6 +3,8 @@ name = "clearml-tutorials"
 version = "0.1.0"
 description = "Progressive ClearML tutorials: tasks, datasets, agents, HPO, triggers and the AWS autoscaler"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "boto3>=1.44.22",

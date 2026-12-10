@@ -1,3 +1,7 @@
+# Adapted from ClearML's official example:
+# https://github.com/clearml/clearml/blob/master/examples/optimization/hyper-parameter-optimization/hyper_parameter_optimizer.py
+# Licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Modified for this tutorial.
 import logging
 
 from clearml import Task

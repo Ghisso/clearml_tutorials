@@ -1,6 +1,7 @@
 # Adapted from ClearML's official example:
 # https://github.com/clearml/clearml/blob/master/examples/services/aws-autoscaler/aws_autoscaler.py
-# Licensed under the Apache License 2.0. Modified for this tutorial.
+# Licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Modified for this tutorial.
 import json
 from argparse import ArgumentParser
 from collections import defaultdict
