@@ -20,6 +20,7 @@ Open the lessons in numerical order:
 .
 ├── notebooks/               # Tutorial lessons (.ipynb and .md)
 ├── scripts/
+│   ├── agents/              # Base task used by the agents lesson
 │   ├── autoscaler/          # AWS autoscaler service script
 │   ├── hpo/                 # HPO training + optimizer examples
 │   └── triggers/            # Trigger/scheduler examples
@@ -28,32 +29,54 @@ Open the lessons in numerical order:
 │   └── templates/
 │       └── aws_autoscaler_base.yaml
 ├── data/                    # Sample data/config for tutorials
-├── mutable/                 # Mutable dataset example data
-└── mutable2/                # Mutable dataset example data (version 2)
+├── pyproject.toml           # Dependencies, locked in uv.lock
+├── mutable/                 # Created by lesson 4: mutable dataset copy (not tracked)
+└── mutable2/                # Created by lesson 4: mutable copy of version 2 (not tracked)
 ```
 
 ## Quick Start
 
-1. Install dependencies:
+1. Install the dependencies with [uv](https://docs.astral.sh/uv/). This creates a `.venv` with the exact versions from `uv.lock` (Python 3.12):
 
-```bash
-pip install clearml hydra-core omegaconf pandas scikit-learn joblib tensorflow pyyaml
-```
+   ```bash
+   uv sync
+   ```
 
-1. Configure ClearML credentials:
+2. Configure ClearML credentials:
 
-```bash
-clearml-init
-```
+   ```bash
+   uv run clearml-init
+   ```
 
-1. Run examples:
+3. Open the notebooks with `uv run jupyter lab` (or select the `.venv` interpreter as kernel in VS Code).
 
-```bash
-python scripts/hpo/hpo_base_training.py
-python scripts/hpo/hpo.py
-python scripts/hpo/hpo_complex.py
-python scripts/autoscaler/aws_autoscaler.py --run
-```
+4. Start the agents used by the remote examples (lessons 3, 5 and 6), each in its own terminal:
+
+   ```bash
+   # workload tasks (training runs, HPO trials, triggered tasks); "test" is used by lesson 5
+   uv run clearml-agent daemon --queue default test --create-queue
+   # controller tasks (HPO optimizers, triggers) need an agent in services mode
+   uv run clearml-agent daemon --services-mode --queue services --create-queue
+   ```
+
+5. Run the examples from the repository root (see each lesson for the full order):
+
+   ```bash
+   # Lesson 3: HPO
+   uv run python scripts/hpo/hpo_base_training.py   # template task, runs on "default"
+   uv run python scripts/hpo/hpo.py                 # or: scripts/hpo/hpo_complex.py
+
+   # Lesson 6: triggers
+   uv run python scripts/triggers/create_iris_dataset.py
+   uv run python scripts/triggers/train_model.py
+   uv run python scripts/triggers/update_best_model.py
+   uv run python scripts/triggers/dataset_trigger.py
+   uv run python scripts/triggers/model_trigger.py
+   uv run python scripts/triggers/task_trigger.py
+   uv run python scripts/triggers/create_iris_dataset.py   # new version: fires the triggers
+   ```
+
+The AWS autoscaler (lesson 7) starts real EC2 instances: read the lesson first, then run it with your own copy of the template, e.g. `uv run python scripts/autoscaler/aws_autoscaler.py --config-file my_autoscaler.yaml --run`.
 
 ## Documentation References
 

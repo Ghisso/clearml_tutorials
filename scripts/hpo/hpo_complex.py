@@ -1,4 +1,6 @@
 # pylint: disable=missing-module-docstring
+from typing import Optional
+
 import hydra
 from config import HPOConfig
 from omegaconf import DictConfig, OmegaConf
@@ -17,7 +19,7 @@ def run_hpo(cfg: DictConfig) -> str:
 
 
 # This will run the HPO and return the id of the best performing task
-def hpo(hpo_config: HPOConfig) -> str:
+def hpo(hpo_config: HPOConfig) -> Optional[str]:
     """
     This function actually starts the HPO process.
     Returns:
@@ -80,14 +82,27 @@ def hpo(hpo_config: HPOConfig) -> str:
 
     Task.current_task().connect(hpo_config, name="HPO")
 
-    # Get the template task experiment that we want to optimize
-    if Task.get_task(task_id=hpo_config.template_task_id) is None:
-        logging.getLogger().critical(
-            "Could not find template task id: %s", hpo_config.template_task_id
+    # Get the template task experiment that we want to optimize.
+    # Task.get_task raises ValueError for an unknown ID and returns None for an unknown name.
+    try:
+        if hpo_config.template_task_id:
+            template_task = Task.get_task(task_id=hpo_config.template_task_id)
+        else:
+            template_task = Task.get_task(
+                project_name=hpo_config.template_project_name,
+                task_name=hpo_config.template_task_name,
+            )
+    except ValueError:
+        template_task = None
+    if template_task is None:
+        message = (
+            f"Could not find template task (id={hpo_config.template_task_id!r}, "
+            f"project={hpo_config.template_project_name!r}, "
+            f"name={hpo_config.template_task_name!r}). "
+            "Run scripts/hpo/hpo_base_training.py first."
         )
-        Task.current_task().mark_failed(
-            status_text=f"Could not find template task id: {hpo_config.template_task_id}"
-        )
+        logging.getLogger().critical(message)
+        Task.current_task().mark_failed(status_text=message)
         sys.exit(-1)
 
     # Set up the parameters from the config
@@ -104,7 +119,7 @@ def hpo(hpo_config: HPOConfig) -> str:
 
     # Create the optimizer object
     an_optimizer = HyperParameterOptimizer(
-        base_task_id=hpo_config.template_task_id,
+        base_task_id=template_task.id,
         hyper_parameters=[*uniform_integer_params, *discrete_params],
         objective_metric_title=hpo_config.objective_metric_title,
         objective_metric_series=hpo_config.objective_metric_series,
@@ -122,9 +137,11 @@ def hpo(hpo_config: HPOConfig) -> str:
     )
 
     if hpo_config.run_as_service:
-        # The documentation says we should run this in services mode, but for me it always ends the process directly
-        # So I run it in normal queue (should run it in cpu queue probably)
-        Task.current_task().execute_remotely(queue_name="default", exit_process=True)
+        # Enqueue this controller on the services queue and exit the local process:
+        # the services-mode agent picks it up and runs the optimization from there.
+        Task.current_task().execute_remotely(
+            queue_name=hpo_config.controller_queue, exit_process=True
+        )
 
     # Start HPO
     an_optimizer.set_report_period(hpo_config.report_period)
@@ -136,6 +153,9 @@ def hpo(hpo_config: HPOConfig) -> str:
     an_optimizer.stop()
     Task.current_task().upload_artifact("best_tasks", {"best": [t.id for t in top_exp]})
 
+    if not top_exp:
+        logging.getLogger().warning("No experiment reported the objective metric")
+        return None
     return top_exp[0].id
 
 

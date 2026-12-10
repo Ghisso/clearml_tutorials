@@ -13,12 +13,12 @@ try:
     from clearml.automation.optuna import OptimizerOptuna  # noqa
 
     aSearchStrategy = OptimizerOptuna
-except ImportError as ex:
+except ImportError:
     try:
         from clearml.automation.hpbandster import OptimizerBOHB  # noqa
 
         aSearchStrategy = OptimizerBOHB
-    except ImportError as ex:
+    except ImportError:
         logging.getLogger().warning(
             "Apologies, it seems you do not have 'optuna' or 'hpbandster' installed, "
             "we will be using RandomSearch strategy instead"
@@ -62,9 +62,14 @@ args = task.connect(args)
 
 # Get the template task experiment that we want to optimize
 if not args["template_task_id"]:
-    args["template_task_id"] = Task.get_task(
+    template_task = Task.get_task(
         project_name="ClearmlStudySessions/HPO", task_name="HPO base"
-    ).id
+    )
+    if template_task is None:
+        raise SystemExit(
+            "Template task 'HPO base' not found: run scripts/hpo/hpo_base_training.py first"
+        )
+    args["template_task_id"] = template_task.id
 
 # Set default queue name for the Training tasks themselves.
 # later can be overridden in the UI
@@ -100,8 +105,7 @@ an_optimizer = HyperParameterOptimizer(
     # if we have an auto-scaler connected, this, by proxy, will limit the number of machine
     max_number_of_concurrent_tasks=3,
     # this is the optimizer class (actually doing the optimization)
-    # Currently, we can choose from GridSearch, RandomSearch or OptimizerBOHB (Bayesian optimization Hyper-Band)
-    # more are coming soon...
+    # Available strategies: GridSearch, RandomSearch, OptimizerOptuna or OptimizerBOHB (see the import above)
     optimizer_class=aSearchStrategy,
     # Select an execution queue to schedule the experiments for execution
     execution_queue=execution_queue,
@@ -129,9 +133,11 @@ an_optimizer = HyperParameterOptimizer(
 
 # if we are running as a service, just enqueue ourselves into the services queue and let it run the optimization
 if args["run_as_service"]:
-    # The documentation says we should run this in services mode, but for me it always ends the process directly
-    # So I run it in normal queue (should run it in cpu queue probably)
-    task.execute_remotely(queue_name="default", exit_process=True)
+    # Enqueue this controller on the services queue and exit the local process:
+    # the services-mode agent picks it up and runs the optimization from there.
+    # Don't use the trials' queue ("default"): with a single agent, the controller would
+    # occupy the only worker and its trials would never start.
+    task.execute_remotely(queue_name="services", exit_process=True)
 
 # report every 12 seconds, this is way too often, but we are testing here
 an_optimizer.set_report_period(0.2)

@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pandas as pd
-from clearml import Dataset, Model, Task
+from clearml import Dataset, Task
 from joblib import dump
 from sklearn import svm
 from sklearn.model_selection import train_test_split
@@ -12,13 +12,14 @@ print("Init")
 task = Task.init(
     project_name="ClearmlStudySessions",
     task_name="Iris training",
-    tags=["basic", "svm"],
+    tags=["basic", "svm", "script"],
     output_uri=True,
 )
 
 # Set up params and connect them to Clearml server
 params = {
-    "dataset_id": "1c08843d9a18474788a4c05a0a7808d0",
+    # Empty: use the latest "iris" dataset. The dataset trigger overrides it with ${dataset.id}
+    "dataset_id": "",
     "C": 1.0,
     "kernel": "rbf",
     "gamma": "scale",
@@ -26,6 +27,12 @@ params = {
     "test_size": 0.5,
 }
 task.connect(params)
+if not params["dataset_id"]:
+    params["dataset_id"] = Dataset.get(
+        dataset_project="ClearmlStudySessions", dataset_name="iris"
+    ).id
+    # Record the dataset actually used (update_best_model.py reads it back)
+    task.set_parameter("General/dataset_id", params["dataset_id"])
 task.add_tags(params["dataset_id"])
 
 # Download dataset using its dataset ID from Clearml

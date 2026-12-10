@@ -10,6 +10,7 @@ This lesson explains the trigger/scheduler code under `scripts/triggers`.
 
 ## Repository code map
 
+- Dataset setup (creates and publishes a new `iris` version on each run): `scripts/triggers/create_iris_dataset.py`
 - Training producer task: `scripts/triggers/train_model.py`
 - Dataset-based trigger: `scripts/triggers/dataset_trigger.py`
 - Model-based trigger: `scripts/triggers/model_trigger.py`
@@ -41,9 +42,10 @@ flowchart LR
 
 - Watches datasets from project `ClearmlStudySessions`.
 - Filters by dataset name `iris`.
-- Uses `trigger_on_publish=True`.
-- Launches target task on queue `default`.
+- Uses `trigger_on_publish=True`: only published versions fire it.
+- Clones the `Iris training` task created by `train_model.py` and launches it on queue `default`.
 - Passes dataset ID through task params: `General/dataset_id = ${dataset.id}`.
+- The `iris` dataset must exist before the trigger starts: dataset projects are resolved when the trigger is added.
 
 ### Model trigger
 
@@ -57,7 +59,8 @@ flowchart LR
 
 `scripts/triggers/task_trigger.py`:
 
-- Uses `schedule_function(task_id)` callback.
+- Uses `schedule_function(task_id)` callback, which runs inside the trigger process (no queue involved).
+- Fires on tasks that reach `completed` (`trigger_on_status=["completed"]`): each task fires a trigger only once, so it must wait until the metric is reported.
 - Reads metric (`training accuracy`) from the triggering task.
 - Applies a tag (`over 0.7`) when threshold is met.
 
@@ -89,9 +92,12 @@ All trigger scripts call `start_remotely(queue="services")`. This aligns with Cl
 
 1. Ensure at least one agent serves `default` (for workload tasks).
 2. Ensure one services-mode agent serves `services` (for trigger controller tasks).
-3. Run setup workload task(s): `scripts/triggers/train_model.py`.
-4. Launch needed triggers:
+3. Create and publish the first `iris` dataset version: `scripts/triggers/create_iris_dataset.py`.
+4. Run the training task once: `scripts/triggers/train_model.py` (the dataset trigger clones it).
+5. Run `scripts/triggers/update_best_model.py` once: it tags the model as `best` if no model has that tag yet, and creates the task the model trigger clones.
+6. Launch needed triggers:
    - `scripts/triggers/dataset_trigger.py`
    - `scripts/triggers/model_trigger.py`
    - `scripts/triggers/task_trigger.py`
-5. Observe generated tasks and tags in the ClearML UI.
+7. Run `scripts/triggers/create_iris_dataset.py` again: the new published version retrains the model, the new model launches `update best model`, and the completed training task gets the `over 0.7` tag.
+8. Observe generated tasks and tags in the ClearML UI.

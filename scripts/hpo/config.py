@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, List, Tuple
+from typing import Any, List, Optional
 
 from hydra.core.config_store import ConfigStore
 
@@ -19,8 +19,16 @@ class TrainingConfig:
 
 @dataclass
 class HPOConfig:
-    template_task_id: str = "168f91f5bf6344e2a8016ba1de742d8e"
+    # Leave template_task_id empty to use the latest task named template_task_name
+    # in template_project_name (i.e. the task created by hpo_base_training.py),
+    # or pass one explicitly: python scripts/hpo/hpo_complex.py hpo.template_task_id=<id>
+    template_task_id: Optional[str] = None
+    template_project_name: str = "ClearmlStudySessions/HPO"
+    template_task_name: str = "HPO base"
     run_as_service: bool = True
+    # Queue for the optimizer (controller) task itself. It must be served by an agent
+    # in services mode, otherwise the controller blocks the worker its trials need.
+    controller_queue: str = "services"
     project_name: str = "ClearmlStudySessions/HPO_complex"
     task_name: str = "HPO"
     execution_queue: str = "default"

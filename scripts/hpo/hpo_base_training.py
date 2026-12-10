@@ -25,12 +25,11 @@ def train(training_config: TrainingConfig) -> str:
     import os
     import tempfile
 
-    import tensorflow as tf
     from clearml import Logger, Task
     from tensorflow.keras import utils as np_utils
     from tensorflow.keras.callbacks import ModelCheckpoint, TensorBoard
     from tensorflow.keras.datasets import mnist
-    from tensorflow.keras.layers import Activation, Dense, Dropout
+    from tensorflow.keras.layers import Activation, Dense, Dropout, Input
     from tensorflow.keras.models import Sequential
     from tensorflow.keras.optimizers import RMSprop
 
@@ -57,7 +56,8 @@ def train(training_config: TrainingConfig) -> str:
 
     # Create model
     model = Sequential()
-    model.add(Dense(training_config.layer_1, input_shape=(784,)))
+    model.add(Input(shape=(784,)))
+    model.add(Dense(training_config.layer_1))
     model.add(Activation("relu"))
     model.add(Dropout(0.2))
     model.add(Dense(training_config.layer_2))
@@ -79,11 +79,15 @@ def train(training_config: TrainingConfig) -> str:
     task.set_model_label_enumeration(labels)
 
     # Callbacks
-    output_folder = os.path.join(tempfile.gettempdir(), "keras_example")
+    # A fresh folder per run: concurrent runs on one machine (e.g. HPO trials on
+    # several agents) would otherwise share the same checkpoint and TensorBoard files
+    output_folder = tempfile.mkdtemp(prefix="keras_example_")
+    # Keras 3 requires weights-only checkpoints to end with ".weights.h5"
+    weights_path = os.path.join(output_folder, "weight.weights.h5")
 
     board = TensorBoard(log_dir=output_folder, write_images=False)
     model_store = ModelCheckpoint(
-        filepath=os.path.join(output_folder, "weight.hdf5"),
+        filepath=weights_path,
         save_best_only=True,
         monitor="val_loss",
         mode="min",
@@ -101,7 +105,7 @@ def train(training_config: TrainingConfig) -> str:
     )
 
     # Evaluation
-    model.load_weights(os.path.join(output_folder, "weight.hdf5"))
+    model.load_weights(weights_path)
 
     score = model.evaluate(X_test, Y_test, verbose=0)
     print("Test score:", score[0])

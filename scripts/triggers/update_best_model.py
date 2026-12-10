@@ -17,6 +17,11 @@ def update_best_model(model_id: str):
     # Check if there is a better model, if not tag this model as best
     print(f"Checking best model against model {params['model_id']}")
     model = Model(params["model_id"])
+    # The model trigger also fires when an existing model is updated, e.g. when this
+    # script changes its tags: skip models that were already compared
+    if {"best", "previous best"} & set(model.tags):
+        print(f"Model {model.id} was already compared, nothing to do")
+        return
     best_model = Model.query_models(
         project_name="ClearmlStudySessions",
         model_name="Iris training - iris_svm",
@@ -30,6 +35,9 @@ def update_best_model(model_id: str):
         print("Getting base task and downloading dataset")
         model_task = Task.get_task(task_id=model.task)
         dataset_id = model_task.get_parameter("General/dataset_id")
+        if not dataset_id:  # e.g. a model from the notebook of lesson 2
+            print(f"Model {model.id} was not trained by train_model.py, skipping")
+            return
         random_state = model_task.get_parameter(
             "General/random_state", cast=True
         )  # need to cast to get the int value
@@ -67,14 +75,20 @@ def update_best_model(model_id: str):
             test_accuracy > best_test_accuracy
         ):  # The current model has better accuracy than the best
             print("Current model is better, updating best tag on model")
-            best_model.tags = best_model.tags.remove(
-                "best"
-            )  # Remove best tag from previous best
+            # Replace the "best" tag of the previous best model. Build a new list
+            # (list.remove() returns None) and keep it non-empty: ClearML ignores an
+            # empty tag list when updating a model.
+            best_model.tags = [t for t in best_model.tags if t != "best"] + [
+                "previous best"
+            ]
             model.tags = model.tags + ["best"]  # Add best tag to current model
 
 
 if __name__ == "__main__":
-    model_id = Model.query_models(
+    # Default value for a local run; the model trigger overrides General/model_id
+    models = Model.query_models(
         project_name="ClearmlStudySessions", model_name="Iris training - iris_svm"
-    )[0].id
-    update_best_model(model_id)
+    )
+    if not models:
+        raise SystemExit("No model found: run scripts/triggers/train_model.py first")
+    update_best_model(models[0].id)

@@ -68,7 +68,8 @@ flowchart TD
 
 - Uses Hydra + dataclasses for a cleaner and reproducible setup.
 - Reads `HPOConfig` from `configs/config.yaml` via `@hydra.main(...)`.
-- Validates template task existence before launching the optimizer.
+- Finds the template task (by ID if `template_task_id` is set, otherwise the latest `HPO base` task) and fails with a clear message if it does not exist.
+- Any field can be overridden from the command line, e.g. `uv run python scripts/hpo/hpo_complex.py hpo.total_max_jobs=6 hpo.template_task_id=<id>`.
 - Uploads `best_tasks` artifact containing top task IDs.
 
 ## Parameters and objective in this repo
@@ -84,13 +85,16 @@ flowchart TD
 
 ## Queue and services notes
 
-ClearML docs state that long-running orchestration tasks (like HPO controllers) are good candidates for services mode. In this repo, scripts currently call `execute_remotely(queue_name="default", ...)` in some places, with comments noting local behavior differences. If you want strict doc-style separation, run HPO controller tasks on a services queue serviced by an agent in services mode.
+The HPO controller (optimizer task) is long-running and mostly idle, so both scripts enqueue it on the `services` queue (`execute_remotely(queue_name="services", exit_process=True)`): the local process exits right away and an agent in services mode runs the controller. The trials it spawns go to the `default` queue.
+
+Don't put the controller on the trials' queue: with a single agent on `default`, the controller would occupy the only worker and its trials would never start.
 
 ## Run order
 
-1. Run and register base training task from `scripts/hpo/hpo_base_training.py`.
-2. Update `template_task_id` if needed (UI or config).
-3. Run either:
+1. Start an agent on `default` and a services-mode agent on `services` (see the README).
+2. Run and register base training task from `scripts/hpo/hpo_base_training.py` (it runs on `default`).
+3. Optionally set `template_task_id` (UI or config); by default the latest `HPO base` task is used.
+4. Run either:
    - `scripts/hpo/hpo.py` (simple), or
    - `scripts/hpo/hpo_complex.py` (config-driven).
-4. Monitor optimizer Task and spawned trials in ClearML UI.
+5. Monitor optimizer Task and spawned trials in ClearML UI.

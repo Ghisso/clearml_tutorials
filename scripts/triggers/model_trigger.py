@@ -7,9 +7,13 @@ base_task = Task.get_task(
     project_name="ClearmlStudySessions/triggers_and_schedules",
     task_name="update best model",
 )
-print(f"Base task id : {base_task.task_id}")
+if base_task is None:
+    raise SystemExit(
+        "Run scripts/triggers/update_best_model.py once before this script"
+    )
+print(f"Base task id : {base_task.id}")
 model_trigger.add_model_trigger(
-    schedule_task_id=base_task.task_id,
+    schedule_task_id=base_task.id,
     schedule_queue="default",
     name="model comparison trigger launched",
     trigger_project="ClearmlStudySessions",
